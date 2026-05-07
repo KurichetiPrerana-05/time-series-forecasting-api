@@ -235,7 +235,3 @@ XGBoost consistently outperforms other models across all states due to the stron
 
 ---
 
-## 👤 Author
-
-**Prerana**
-Data Science Assessment — End-to-End Time Series Forecasting System
