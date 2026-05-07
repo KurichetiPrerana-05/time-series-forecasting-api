@@ -1,0 +1,888 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sales Forecast Dashboard</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@700;800&family=DM+Sans:wght@300;400;500&display=swap');
+
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        :root {
+            --bg: #0a0c10;
+            --border: #1e2130;
+            --text: #e8eaf0;
+            --muted: #5a5f72;
+            --card-bg: #13151c;
+
+            --arima: #f5a623;
+            --prophet: #5b6ef5;
+            --xgb: #00e5a0;
+            --lstm: #ff4d6d;
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'DM Sans', sans-serif;
+            min-height: 100vh;
+        }
+
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background-image:
+                linear-gradient(var(--border) 1px, transparent 1px),
+                linear-gradient(90deg, var(--border) 1px, transparent 1px);
+            background-size: 48px 48px;
+            opacity: 0.3;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .wrap {
+            position: relative;
+            z-index: 1;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 32px 24px 80px;
+        }
+
+        /* ── HEADER ── */
+        header {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            margin-bottom: 40px;
+            padding-bottom: 24px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .logo h1 {
+            font-family: 'Syne', sans-serif;
+            font-size: 26px;
+            font-weight: 800;
+        }
+
+        .logo h1 span {
+            color: var(--xgb);
+        }
+
+        .logo p {
+            color: var(--muted);
+            font-size: 12px;
+            margin-top: 5px;
+            font-family: 'DM Mono', monospace;
+        }
+
+        .pill {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            background: rgba(0, 229, 160, .08);
+            border: 1px solid rgba(0, 229, 160, .25);
+            color: var(--xgb);
+            font-family: 'DM Mono', monospace;
+            font-size: 11px;
+            padding: 6px 14px;
+            border-radius: 999px;
+        }
+
+        .dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--xgb);
+            animation: pulse 1.6s infinite;
+        }
+
+        @keyframes pulse {
+
+            0%,
+            100% {
+                opacity: 1;
+                transform: scale(1)
+            }
+
+            50% {
+                opacity: .4;
+                transform: scale(.7)
+            }
+        }
+
+        /* ── CONTROLS ── */
+        .controls {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 32px;
+            align-items: flex-end;
+        }
+
+        .sel-wrap {
+            flex: 1;
+            position: relative;
+        }
+
+        .sel-wrap label {
+            display: block;
+            font-family: 'DM Mono', monospace;
+            font-size: 10px;
+            letter-spacing: 1.4px;
+            color: var(--muted);
+            text-transform: uppercase;
+            margin-bottom: 8px;
+        }
+
+        select {
+            width: 100%;
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            color: var(--text);
+            font-family: 'DM Mono', monospace;
+            font-size: 13px;
+            padding: 11px 16px;
+            border-radius: 8px;
+            outline: none;
+            appearance: none;
+            cursor: pointer;
+            transition: border-color .2s;
+        }
+
+        select:focus {
+            border-color: var(--xgb);
+        }
+
+        .sel-wrap::after {
+            content: '▾';
+            position: absolute;
+            right: 14px;
+            bottom: 12px;
+            color: var(--muted);
+            pointer-events: none;
+        }
+
+        .btn {
+            padding: 11px 28px;
+            background: var(--xgb);
+            color: #000;
+            font-family: 'Syne', sans-serif;
+            font-weight: 700;
+            font-size: 13px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: opacity .15s, transform .1s;
+            white-space: nowrap;
+        }
+
+        .btn:hover {
+            opacity: .85;
+        }
+
+        .btn:active {
+            transform: scale(.97);
+        }
+
+        .btn:disabled {
+            opacity: .4;
+            cursor: not-allowed;
+        }
+
+        /* ── ERROR ── */
+        .err {
+            background: rgba(255, 77, 109, .08);
+            border: 1px solid rgba(255, 77, 109, .3);
+            color: var(--lstm);
+            font-family: 'DM Mono', monospace;
+            font-size: 12px;
+            padding: 14px 18px;
+            border-radius: 8px;
+            margin-bottom: 24px;
+            display: none;
+        }
+
+        .err.show {
+            display: block;
+        }
+
+        /* ── BEST MODEL BANNER ── */
+        .banner {
+            display: none;
+            align-items: center;
+            gap: 14px;
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 16px 20px;
+            margin-bottom: 24px;
+        }
+
+        .banner.show {
+            display: flex;
+        }
+
+        .banner-label {
+            font-family: 'DM Mono', monospace;
+            font-size: 10px;
+            letter-spacing: 1.2px;
+            color: var(--muted);
+            text-transform: uppercase;
+        }
+
+        .banner-val {
+            font-family: 'Syne', sans-serif;
+            font-size: 20px;
+            font-weight: 800;
+        }
+
+        .banner-sep {
+            flex: 1;
+            height: 1px;
+            background: var(--border);
+        }
+
+        .banner-note {
+            font-size: 12px;
+            color: var(--muted);
+        }
+
+        /* ── MODEL CARDS GRID ── */
+        .model-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        @media(max-width: 700px) {
+            .model-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .model-card {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            overflow: hidden;
+            transition: border-color .2s;
+            position: relative;
+        }
+
+        .model-card.best-card {
+            border-color: var(--xgb);
+        }
+
+        .model-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+        }
+
+        .model-card.arima::before {
+            background: var(--arima);
+        }
+
+        .model-card.prophet::before {
+            background: var(--prophet);
+        }
+
+        .model-card.xgboost::before {
+            background: var(--xgb);
+        }
+
+        .model-card.lstm::before {
+            background: var(--lstm);
+        }
+
+        .card-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 16px 18px 12px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .card-name {
+            font-family: 'Syne', sans-serif;
+            font-size: 15px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .color-dot {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
+        .arima .color-dot {
+            background: var(--arima);
+        }
+
+        .prophet .color-dot {
+            background: var(--prophet);
+        }
+
+        .xgboost .color-dot {
+            background: var(--xgb);
+        }
+
+        .lstm .color-dot {
+            background: var(--lstm);
+        }
+
+        .best-badge {
+            font-family: 'DM Mono', monospace;
+            font-size: 10px;
+            letter-spacing: 1px;
+            background: rgba(0, 229, 160, .12);
+            border: 1px solid rgba(0, 229, 160, .3);
+            color: var(--xgb);
+            padding: 3px 10px;
+            border-radius: 999px;
+        }
+
+        .failed-badge {
+            font-family: 'DM Mono', monospace;
+            font-size: 10px;
+            color: var(--muted);
+            padding: 3px 10px;
+            border: 1px solid var(--border);
+            border-radius: 999px;
+        }
+
+        .card-stats {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 0;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .cstat {
+            padding: 12px 14px;
+            border-right: 1px solid var(--border);
+        }
+
+        .cstat:last-child {
+            border-right: none;
+        }
+
+        .cstat-label {
+            font-family: 'DM Mono', monospace;
+            font-size: 9px;
+            letter-spacing: 1px;
+            color: var(--muted);
+            text-transform: uppercase;
+            margin-bottom: 5px;
+        }
+
+        .cstat-val {
+            font-family: 'Syne', sans-serif;
+            font-size: 14px;
+            font-weight: 700;
+        }
+
+        .card-chart {
+            padding: 14px 18px 18px;
+        }
+
+        canvas {
+            width: 100% !important;
+            display: block;
+        }
+
+        /* ── COMPARISON TABLE ── */
+        .comp-card {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            overflow: hidden;
+            margin-bottom: 20px;
+        }
+
+        .comp-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .comp-title {
+            font-family: 'Syne', sans-serif;
+            font-size: 15px;
+            font-weight: 700;
+        }
+
+        .export-btn {
+            font-family: 'DM Mono', monospace;
+            font-size: 11px;
+            background: transparent;
+            border: 1px solid var(--border);
+            color: var(--muted);
+            padding: 5px 14px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all .2s;
+        }
+
+        .export-btn:hover {
+            border-color: var(--xgb);
+            color: var(--xgb);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        thead tr {
+            background: rgba(255, 255, 255, .02);
+        }
+
+        th {
+            font-family: 'DM Mono', monospace;
+            font-size: 10px;
+            letter-spacing: 1.2px;
+            text-transform: uppercase;
+            color: var(--muted);
+            padding: 10px 18px;
+            text-align: left;
+        }
+
+        td {
+            padding: 11px 18px;
+            font-size: 13px;
+            font-family: 'DM Mono', monospace;
+            border-top: 1px solid var(--border);
+        }
+
+        tr:hover td {
+            background: rgba(255, 255, 255, .015);
+        }
+
+        .best-row td {
+            color: var(--xgb);
+        }
+
+        .td-arima {
+            color: var(--arima);
+        }
+
+        .td-prophet {
+            color: var(--prophet);
+        }
+
+        .td-xgb {
+            color: var(--xgb);
+        }
+
+        .td-lstm {
+            color: var(--lstm);
+        }
+
+        /* ── LOADER ── */
+        .loader {
+            display: none;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            padding: 60px 0;
+            font-family: 'DM Mono', monospace;
+            font-size: 12px;
+            color: var(--muted);
+        }
+
+        .loader.show {
+            display: flex;
+        }
+
+        .ldot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            animation: bounce 1s ease-in-out infinite;
+        }
+
+        .ldot:nth-child(1) {
+            background: var(--arima);
+        }
+
+        .ldot:nth-child(2) {
+            background: var(--prophet);
+            animation-delay: .15s;
+        }
+
+        .ldot:nth-child(3) {
+            background: var(--xgb);
+            animation-delay: .30s;
+        }
+
+        .ldot:nth-child(4) {
+            background: var(--lstm);
+            animation-delay: .45s;
+        }
+
+        @keyframes bounce {
+
+            0%,
+            80%,
+            100% {
+                transform: translateY(0);
+                opacity: 1
+            }
+
+            40% {
+                transform: translateY(-8px);
+                opacity: .5
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="wrap">
+
+        <!-- HEADER -->
+        <header>
+            <div class="logo">
+                <h1>Forecast<span>API</span></h1>
+                <p>ARIMA · Prophet · XGBoost · LSTM — 8-week horizon per state</p>
+            </div>
+            <div class="pill">
+                <div class="dot"></div>API LIVE
+            </div>
+        </header>
+
+        <!-- CONTROLS -->
+        <div class="controls">
+            <div class="sel-wrap">
+                <label>Select State</label>
+                <select id="stateSelect">
+                    <option value="">— choose a state —</option>
+                    <option>Alabama</option>
+                    <option>Arizona</option>
+                    <option>Arkansas</option>
+                    <option>California</option>
+                    <option>Colorado</option>
+                    <option>Connecticut</option>
+                    <option>Florida</option>
+                    <option>Georgia</option>
+                    <option>Illinois</option>
+                    <option>Indiana</option>
+                    <option>Iowa</option>
+                    <option>Kansas</option>
+                    <option>Kentucky</option>
+                    <option>Louisiana</option>
+                    <option>Maine</option>
+                    <option>Maryland</option>
+                    <option>Massachusetts</option>
+                    <option>Michigan</option>
+                    <option>Minnesota</option>
+                    <option>Mississippi</option>
+                    <option>Missouri</option>
+                    <option>Nebraska</option>
+                    <option>Nevada</option>
+                    <option>New Hampshire</option>
+                    <option>New Mexico</option>
+                    <option>New York</option>
+                    <option>North Carolina</option>
+                    <option>Ohio</option>
+                    <option>Oklahoma</option>
+                    <option>Oregon</option>
+                    <option>Pennsylvania</option>
+                    <option>Rhode Island</option>
+                    <option>South Carolina</option>
+                    <option>South Dakota</option>
+                    <option>Tennessee</option>
+                    <option>Texas</option>
+                    <option>Utah</option>
+                    <option>Vermont</option>
+                    <option>Virginia</option>
+                    <option>Washington</option>
+                    <option>West Virginia</option>
+                    <option>Wisconsin</option>
+                    <option>Wyoming</option>
+                </select>
+            </div>
+            <button class="btn" id="fetchBtn" onclick="fetchForecast()" disabled>Get Forecast</button>
+        </div>
+
+        <!-- ERROR -->
+        <div class="err" id="errMsg"></div>
+
+        <!-- LOADER -->
+        <div class="loader" id="loader">
+            <div class="ldot"></div>
+            <div class="ldot"></div>
+            <div class="ldot"></div>
+            <div class="ldot"></div>
+            <span>Running all 4 models…</span>
+        </div>
+
+        <!-- BEST MODEL BANNER -->
+        <div class="banner" id="banner">
+            <div>
+                <div class="banner-label">Best Model</div>
+                <div class="banner-val" id="bannerVal">—</div>
+            </div>
+            <div class="banner-sep"></div>
+            <div class="banner-note">Selected by lowest MAE on 20% held-out test data</div>
+        </div>
+
+        <!-- 4 MODEL CARDS -->
+        <div class="model-grid" id="modelGrid" style="display:none">
+            <!-- filled by JS -->
+        </div>
+
+        <!-- WEEKLY COMPARISON TABLE -->
+        <div class="comp-card" id="compCard" style="display:none">
+            <div class="comp-head">
+                <div class="comp-title">Weekly Total — All Models</div>
+                <button class="export-btn" onclick="exportCSV()">↓ Export CSV</button>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Week</th>
+                        <th>Dates</th>
+                        <th style="color:var(--arima)">ARIMA</th>
+                        <th style="color:var(--prophet)">Prophet</th>
+                        <th style="color:var(--xgb)">XGBoost</th>
+                        <th style="color:var(--lstm)">LSTM</th>
+                    </tr>
+                </thead>
+                <tbody id="compBody"></tbody>
+            </table>
+        </div>
+
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+    <script>
+        const API_BASE = 'http://127.0.0.1:8000';
+        const MODEL_COLORS = { arima: '#f5a623', prophet: '#5b6ef5', xgboost: '#00e5a0', lstm: '#ff4d6d' };
+        const MODEL_LABELS = { arima: 'ARIMA / SARIMA', prophet: 'Facebook Prophet', xgboost: 'XGBoost', lstm: 'LSTM' };
+        const charts = {};
+        let currentData = null;
+
+        document.getElementById('stateSelect').addEventListener('change', function () {
+            document.getElementById('fetchBtn').disabled = !this.value;
+        });
+
+        function fmt(n) {
+            if (n == null) return '—';
+            if (n >= 1e6) return '$' + (n / 1e6).toFixed(2) + 'M';
+            if (n >= 1e3) return '$' + (n / 1e3).toFixed(1) + 'K';
+            return '$' + n.toFixed(0);
+        }
+
+        function hide(id) { document.getElementById(id).style.display = 'none'; }
+        function show(id, disp = 'block') { document.getElementById(id).style.display = disp; }
+        function showErr(msg) { const e = document.getElementById('errMsg'); e.textContent = '⚠  ' + msg; e.classList.add('show'); }
+        function hideErr() { document.getElementById('errMsg').classList.remove('show'); }
+
+        async function fetchForecast() {
+            const state = document.getElementById('stateSelect').value;
+            if (!state) return;
+
+            hideErr();
+            hide('modelGrid'); hide('compCard');
+            document.getElementById('banner').classList.remove('show');
+            document.getElementById('loader').classList.add('show');
+            document.getElementById('fetchBtn').disabled = true;
+
+            try {
+                const res = await fetch(`${API_BASE}/predict/${encodeURIComponent(state)}`);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const json = await res.json();
+                if (json.error) throw new Error(json.error);
+
+                currentData = json;
+                render(json);
+            } catch (e) {
+                showErr(e.message + ' — is your FastAPI server running on http://127.0.0.1:8000?');
+            } finally {
+                document.getElementById('loader').classList.remove('show');
+                document.getElementById('fetchBtn').disabled = false;
+            }
+        }
+
+        function render(data) {
+            const { state, best_model, dates, forecasts } = data;
+
+            // Banner
+            document.getElementById('bannerVal').textContent = best_model;
+            document.getElementById('bannerVal').style.color = MODEL_COLORS[best_model.toLowerCase()] || '#e8eaf0';
+            document.getElementById('banner').classList.add('show');
+
+            // Model cards
+            const grid = document.getElementById('modelGrid');
+            grid.innerHTML = '';
+            Object.values(charts).forEach(c => c && c.destroy());
+
+            const modelOrder = ['arima', 'prophet', 'xgboost', 'lstm'];
+            modelOrder.forEach(name => {
+                const vals = forecasts[name];
+                const color = MODEL_COLORS[name];
+                const isBest = name === best_model.toLowerCase();
+
+                const card = document.createElement('div');
+                card.className = `model-card ${name}${isBest ? ' best-card' : ''}`;
+
+                const total = vals ? vals.reduce((a, b) => a + b, 0) : null;
+                const avg = vals ? total / vals.length : null;
+                const peak = vals ? Math.max(...vals) : null;
+
+                card.innerHTML = `
+        <div class="card-head">
+          <div class="card-name">
+            <div class="color-dot"></div>
+            ${MODEL_LABELS[name]}
+          </div>
+          ${isBest
+                        ? '<span class="best-badge">★ BEST</span>'
+                        : vals ? '' : '<span class="failed-badge">unavailable</span>'
+                    }
+        </div>
+        <div class="card-stats">
+          <div class="cstat">
+            <div class="cstat-label">8-Week Total</div>
+            <div class="cstat-val">${fmt(total)}</div>
+          </div>
+          <div class="cstat">
+            <div class="cstat-label">Daily Avg</div>
+            <div class="cstat-val">${fmt(avg)}</div>
+          </div>
+          <div class="cstat">
+            <div class="cstat-label">Peak Day</div>
+            <div class="cstat-val">${fmt(peak)}</div>
+          </div>
+        </div>
+        <div class="card-chart">
+          <canvas id="chart_${name}" height="130"></canvas>
+        </div>
+      `;
+                grid.appendChild(card);
+
+                // Draw mini chart
+                if (vals) {
+                    const ctx = document.getElementById(`chart_${name}`).getContext('2d');
+                    const grad = ctx.createLinearGradient(0, 0, 0, 130);
+                    grad.addColorStop(0, color + '33');
+                    grad.addColorStop(1, color + '00');
+
+                    charts[name] = new Chart(ctx, {
+                        type: 'line',
+                        data: {
+                            labels: dates,
+                            datasets: [{
+                                data: vals,
+                                borderColor: color,
+                                borderWidth: 1.8,
+                                pointRadius: 0,
+                                pointHoverRadius: 4,
+                                pointHoverBackgroundColor: color,
+                                fill: true,
+                                backgroundColor: grad,
+                                tension: 0.4,
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            animation: { duration: 600 },
+                            interaction: { mode: 'index', intersect: false },
+                            plugins: {
+                                legend: { display: false },
+                                tooltip: {
+                                    backgroundColor: '#1a1d27',
+                                    borderColor: '#1e2130', borderWidth: 1,
+                                    titleColor: '#5a5f72', bodyColor: color,
+                                    titleFont: { family: 'DM Mono', size: 10 },
+                                    bodyFont: { family: 'DM Mono', size: 12 },
+                                    callbacks: { label: ctx => ' ' + fmt(ctx.parsed.y) }
+                                }
+                            },
+                            scales: {
+                                x: { display: false },
+                                y: {
+                                    grid: { color: '#1e2130' },
+                                    ticks: { color: '#5a5f72', font: { family: 'DM Mono', size: 9 }, callback: v => fmt(v), maxTicksLimit: 4 }
+                                }
+                            }
+                        }
+                    });
+                }
+            });
+
+            show('modelGrid', 'grid');
+
+            // Weekly comparison table
+            const tbody = document.getElementById('compBody');
+            tbody.innerHTML = '';
+            for (let w = 0; w < 8; w++) {
+                const dSlice = dates.slice(w * 7, w * 7 + 7);
+                if (!dSlice.length) break;
+                const tr = document.createElement('tr');
+                const isBestRow = false; // highlight entire row only if you want
+
+                const weekTotal = name => {
+                    const v = forecasts[name];
+                    if (!v) return '<td>—</td>';
+                    const sum = v.slice(w * 7, w * 7 + 7).reduce((a, b) => a + b, 0);
+                    return `<td class="td-${name === 'xgboost' ? 'xgb' : name}">${fmt(sum)}</td>`;
+                };
+
+                tr.innerHTML = `
+        <td>Week ${w + 1}</td>
+        <td>${dSlice[0]} → ${dSlice[dSlice.length - 1]}</td>
+        ${weekTotal('arima')}
+        ${weekTotal('prophet')}
+        ${weekTotal('xgboost')}
+        ${weekTotal('lstm')}
+      `;
+                tbody.appendChild(tr);
+            }
+            show('compCard');
+        }
+
+        function exportCSV() {
+            if (!currentData) return;
+            const { state, best_model, dates, forecasts } = currentData;
+            const rows = [['Date', 'ARIMA', 'Prophet', 'XGBoost', 'LSTM', 'Best Model']];
+            dates.forEach((d, i) => {
+                rows.push([
+                    d,
+                    forecasts.arima?.[i]?.toFixed(2) ?? '',
+                    forecasts.prophet?.[i]?.toFixed(2) ?? '',
+                    forecasts.xgboost?.[i]?.toFixed(2) ?? '',
+                    forecasts.lstm?.[i]?.toFixed(2) ?? '',
+                    best_model,
+                ]);
+            });
+            const csv = rows.map(r => r.join(',')).join('\n');
+            const a = document.createElement('a');
+            a.href = 'data:text/csv,' + encodeURIComponent(csv);
+            a.download = `forecast_all_models_${state.replace(/ /g, '_')}.csv`;
+            a.click();
+        }
+    </script>
+</body>
+
+</html>

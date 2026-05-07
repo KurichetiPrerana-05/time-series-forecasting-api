@@ -1,0 +1,10 @@
+pandas>=2.0
+numpy>=1.24
+openpyxl>=3.1          # for pd.read_excel on .xlsx files
+statsmodels>=0.14
+prophet>=1.1
+xgboost>=2.0
+tensorflow>=2.13
+scikit-learn>=1.3      # MinMaxScaler used in train_lstm
+fastapi>=0.110
+uvicorn[standard]>=0.29
